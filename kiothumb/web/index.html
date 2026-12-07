@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>KioThumb-EX</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div id="app">
+    <header id="topbar"></header>
+    <aside id="left" aria-label="Camadas, posições e imagens"></aside>
+    <main id="center">
+      <div id="stage-tools"></div>
+      <div id="stage">
+        <div id="artboard">
+          <img id="render" alt="Prévia da imagem" draggable="false">
+          <div id="safe-area" hidden><span>área do tempo do vídeo</span></div>
+          <svg id="overlay"></svg>
+        </div>
+        <div id="empty"></div>
+      </div>
+      <div id="filmstrip"></div>
+    </main>
+    <aside id="right" aria-label="Ajustes"></aside>
+    <footer id="exportbar"></footer>
+  </div>
+  <div id="modals"></div>
+  <div id="toasts" role="status" aria-live="polite"></div>
+  <div id="dropveil" hidden><div>Solte para adicionar</div></div>
+  <input type="file" id="file-input" hidden>
+  <script src="/static/core.js"></script>
+  <script src="/static/preview.js"></script>
+  <script src="/static/panels.js"></script>
+  <script src="/static/crop.js"></script>
+  <script src="/static/help.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
