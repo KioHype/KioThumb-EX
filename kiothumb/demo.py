@@ -78,9 +78,9 @@ def build(name, assets):
     background = image_layer("bg", "Imagem principal", backgrounds[0], W / 2, H / 2,
                              slot=True, locked=name != "coracao")
     number = {"id": "num", "type": "text", "name": "Número do episódio", "text": "#{n}",
-              "font": "arial-bold", "size": 380, "color": "#ffffff", "x": 400, "y": 780,
+              "font": "arial-bold", "size": 380, "color": "#ffffff", "x": 150, "y": 780, "anchor": "left",
               "stroke": {"on": True, "color": "#1d1b33", "width": 14},
-              "shadow": {"on": True, "blur": 30, "dx": 14, "dy": 20, "opacity": 65}}
+              "shadow": {"on": True, "blur": 8, "dx": 14, "dy": 20, "opacity": 65}}
     project = {"name": "Exemplo", "canvas": {"w": W, "h": H}, "layers": [background],
                "export": {"count": 5, "width": 0, "pattern": "thumb_{n}"}}
 
@@ -96,6 +96,9 @@ def build(name, assets):
         for layer in project["layers"]:
             if layer["id"] in layer_ids:
                 mirrored[layer["id"]] = {"x": W - layer["x"], "y": layer["y"]}
+                flipped = {"left": "right", "right": "left"}.get(layer.get("anchor"))
+                if flipped:
+                    mirrored[layer["id"]]["anchor"] = flipped
         project["variations"] = [
             {"id": "base", "name": "Posição 1", "overrides": {}},
             {"id": "v2", "name": "Posição 2", "overrides": mirrored}]

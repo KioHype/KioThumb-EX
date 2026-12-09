@@ -116,9 +116,10 @@ const Actions = {
     const layer = baseLayer("text", isNumber ? "Número" : "Texto");
     Object.assign(layer, {
       text: content, font: "arial-bold", color: "#ffffff", align: "center",
+      anchor: isNumber ? "left" : "center",
       size: Math.round(Math.min(w, height) * (isNumber ? .38 : .2)),
       numbering: { start: 1, step: 1, pad: 1 },
-      x: isNumber ? Math.round(w * .16) : w / 2, y: Math.round(height * (isNumber ? .72 : .5)),
+      x: isNumber ? Math.round(w * .06) : w / 2, y: Math.round(height * (isNumber ? .72 : .5)),
     });
     layer.stroke.on = layer.shadow.on = true;
     layer.stroke.color = "#17162a";
@@ -202,10 +203,18 @@ const Actions = {
     const a = box.rot * Math.PI / 180;
     const bw = Math.abs(box.w * Math.cos(a)) + Math.abs(box.h * Math.sin(a));
     const bh = Math.abs(box.w * Math.sin(a)) + Math.abs(box.h * Math.cos(a));
-    setPosition(layer, {
+    setCenter(layer, {
       x: [margin + bw / 2, size.w / 2, size.w - margin - bw / 2][col],
       y: [margin + bh / 2, size.h / 2, size.h - margin - bh / 2][row],
-    });
+    }, box.nw);
+    sound("tap");
+    changed();
+  },
+
+  setAnchor(layer, mode) {
+    const box = Preview.box(layer);
+    if (!box) return;
+    setCenter(layer, { anchor: mode }, box.nw);       // o número não se mexe na tela; só muda a borda presa
     sound("tap");
     changed();
   },
@@ -304,6 +313,9 @@ const Actions = {
     overrides[layer.id] = {};
     for (const key of POSITION_KEYS) overrides[layer.id][key] = view[key];
     overrides[layer.id].x = S.project.canvas.w - view.x;
+    // Espelhar também troca a borda presa: o número passa a crescer para o lado do meio da tela.
+    const flipped = { left: "right", right: "left" }[view.anchor];
+    if (view.type === "text" && flipped) overrides[layer.id].anchor = flipped;
     // Se a posição 2 já existe e não mexe nesta camada, junta nela em vez de criar outra.
     const second = S.project.variations[1];
     if (S.project.variations.length === 2 && variationIndex() === 0 && !second.overrides[layer.id]) {

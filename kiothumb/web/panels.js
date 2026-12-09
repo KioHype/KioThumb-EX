@@ -203,6 +203,7 @@ const Panels = {
   },
 
   textTab(body, layer) {
+    const view = effective(layer);
     const area = h("textarea", { value: layer.text, "aria-label": "Texto" });
     area.addEventListener("input", () => { layer.text = area.value; live(); });
     area.addEventListener("change", () => { commit(); this.left(); });
@@ -222,6 +223,8 @@ const Panels = {
       slider("Tamanho da fonte", layer.size, 20, Math.round(S.project.canvas.h), (v) => { layer.size = clamp(v, 4, 4000); }),
       segmented([["solid", "Cor"], ["gradient", "Degradê"]], layer.fill || "solid", (v) => { layer.fill = v; changed(); }),
       layer.fill === "gradient" ? gradientEditor(layer.gradient) : colorPicker(layer.color, (v) => { layer.color = v; }),
+      field("Fixar pela borda (quando o número cresce)",
+        segmented([["left", "Esquerda"], ["center", "Centro"], ["right", "Direita"]], view.anchor || "center", (v) => Actions.setAnchor(layer, v))),
       layer.text.includes("\n") ? segmented([["left", "Esquerda"], ["center", "Centro"], ["right", "Direita"]], layer.align, (v) => { layer.align = v; changed(); }) : null));
     if (hasNumber) {
       const n = layer.numbering;
@@ -255,7 +258,7 @@ const Panels = {
     }
     body.append(h("div", { class: "card" },
       h("div", { class: "grid-2" },
-        number("Posição X", view.x, (v) => setPosition(layer, { x: v })),
+        number(anchorDir(view) ? `X da borda ${view.anchor === "left" ? "esquerda" : "direita"}` : "Posição X", view.x, (v) => setPosition(layer, { x: v })),
         number("Posição Y", view.y, (v) => setPosition(layer, { y: v }))),
       h("div", { class: "grid-3" },
         number("Largura %", view.sx * 100, (v) => setPosition(layer, { sx: clamp(v / 100, .002, 200) })),
@@ -289,6 +292,7 @@ const Panels = {
     body.append(card("Contorno", stroke, () => [
       colorPicker(stroke.color, (v) => { stroke.color = v; }),
       segmented([["outside", "Por fora"], ["inside", "Por dentro"]], stroke.position, (v) => { stroke.position = v; changed(); }),
+      segmented([["sharp", "Cantos vivos"], ["round", "Arredondado"]], stroke.corners || "sharp", (v) => { stroke.corners = v; changed(); }),
       slider("Espessura", stroke.width, 0, big, (v) => { stroke.width = Math.max(0, v); }),
       slider("Opacidade do contorno", stroke.opacity, 0, 100, (v) => { stroke.opacity = clamp(v, 0, 100); }, { reset: 100 }),
       blendSelect(stroke.blend, (v) => { stroke.blend = v; }),

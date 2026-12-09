@@ -211,3 +211,76 @@ def test_gradient_survives_preset_and_resizes_with_canvas():
     assert q["layers"][0]["gradient"] == p["layers"][0]["gradient"]
     bad = proj.normalize({"layers": [{"id": "x", "type": "gradient", "gradient": {"stops": [{"pos": "?"}]}}]})
     assert len(bad["layers"][0]["gradient"]["stops"]) >= 2
+
+
+def _ink_columns(rgba, threshold=200):
+    mask = (rgba[..., 3] > 0) & (rgba[..., :3].min(axis=2) > threshold)
+    cols = np.nonzero(mask.any(axis=0))[0]
+    rows = np.nonzero(mask.any(axis=1))[0]
+    return cols.min(), cols.max(), rows.min(), rows.max()
+
+
+def _number_project(anchor, x, start=8, count=5, **extra):
+    a = AssetStore(); r = Renderer(a)
+    layer = {"id": "n", "type": "text", "text": "{n}", "size": 300, "x": x, "y": 360,
+             "color": "#ffffff", "anchor": anchor,
+             "numbering": {"start": start, "step": 1, "pad": 1}, **extra}
+    p = proj.normalize({"canvas": {"w": 1280, "h": 720, "bg": "#000000"}, "layers": [layer],
+                        "export": {"count": count}})
+    return r, p
+
+
+def test_number_anchored_left_keeps_left_edge_when_it_grows():
+    r, p = _number_project("left", 200)
+    edges = []
+    for i in range(5):                      # 8, 9, 10, 11, 12
+        img, _ = r.render(p, i)
+        left, right, top, bottom = _ink_columns(img)
+        edges.append((left, top, bottom))
+    assert max(e[0] for e in edges) - min(e[0] for e in edges) <= 2   # 8, 9, 10, 11, 12: mesma borda
+    img9, _ = r.render(p, 1); img10, _ = r.render(p, 2)
+    assert _ink_columns(img10)[1] > _ink_columns(img9)[1] + 50      # cresceu para a direita
+    tops = [e[1] for e in edges]; bottoms = [e[2] for e in edges]
+    assert max(tops) - min(tops) <= 12 and max(bottoms) - min(bottoms) <= 12
+
+
+def test_number_anchored_right_keeps_right_edge_and_center_moves():
+    r, p = _number_project("right", 1000)
+    rights = [_ink_columns(r.render(p, i)[0])[1] for i in (2, 3, 4)]
+    assert max(rights) - min(rights) <= 2
+    r2, p2 = _number_project("center", 640)
+    c9 = _ink_columns(r2.render(p2, 1)[0]); c10 = _ink_columns(r2.render(p2, 2)[0])
+    assert abs((c9[0] + c9[1]) - (c10[0] + c10[1])) <= 3           # centro fixo
+    assert c10[0] < c9[0]                                          # esquerda recuou
+
+
+def test_anchor_rotates_around_stored_point_and_mirrors_in_demo():
+    from kiothumb.render import anchored_center
+    layer = {"type": "text", "x": 100.0, "y": 100.0, "sx": 2.0, "rot": 90.0, "anchor": "left"}
+    moved = anchored_center(layer, 50.0)
+    assert abs(moved["x"] - 100) < 1e-6 and abs(moved["y"] - 150) < 1e-6
+    a = AssetStore()
+    project, _ = demo.build("posicao", a)
+    override = project["variations"][1]["overrides"]["num"]
+    assert override["anchor"] == "right"
+    left = next(l for l in project["layers"] if l["id"] == "num")
+    assert left["anchor"] == "left" and abs(override["x"] - (1920 - left["x"])) < 1e-6
+
+
+def test_sharp_outline_has_corners_and_round_does_not():
+    from kiothumb.render import sharp_grow, dilate_alpha
+    a = np.zeros((200, 200), np.float32); a[70:130, 70:130] = 1
+    sharp = np.maximum(a, sharp_grow(a, 16)); soft = np.maximum(a, dilate_alpha(a, 16))
+    assert sharp[56, 56] > 0.9           # quina do quadrado crescido
+    assert soft[56, 56] < 0.3                                      # o arredondado corta a quina
+    inner = sharp_grow(a, 10, invert=True) * a
+    assert inner[71, 71] > 0.9 and inner[100, 100] < 0.1
+
+
+def test_stroke_corners_option_changes_render():
+    r, p = _number_project("left", 200, start=7, stroke={"on": True, "color": "#ff0000", "width": 30})
+    sharp, _ = r.render(p, 0)
+    p["layers"][0]["stroke"]["corners"] = "round"
+    soft, _ = r.render(p, 0)
+    red = lambda im: int(((im[..., 0] > 200) & (im[..., 1] < 60)).sum())
+    assert red(sharp) > red(soft) * 1.005

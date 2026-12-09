@@ -7,12 +7,13 @@ import zipfile
 
 PRESET_EXT = ".kiothumb"
 FORMAT_VERSION = 1
-POSITION_KEYS = ("x", "y", "sx", "sy", "rot", "visible")
+POSITION_KEYS = ("x", "y", "sx", "sy", "rot", "visible", "anchor")
+ANCHORS = ("center", "left", "right")
 
 DEFAULT_ADJUST = {"exposure": 0, "brightness": 0, "contrast": 0,
                   "saturation": 0, "sharpness": 0}
 DEFAULT_STROKE = {"on": False, "color": "#ffffff", "width": 12, "position": "outside",
-                  "opacity": 100, "blend": "normal"}
+                  "opacity": 100, "blend": "normal", "corners": "sharp"}
 DEFAULT_SHADOW = {"on": False, "color": "#000000", "blur": 24, "dx": 12, "dy": 16,
                   "opacity": 70, "blend": "normal", "withStroke": False}
 DEFAULT_GRADIENT = {"angle": 90, "stops": [
@@ -84,6 +85,8 @@ def normalize(project: dict) -> dict:
             layer.setdefault("font", "arial-bold")
             layer.setdefault("color", "#ffffff")
             layer.setdefault("align", "center")
+            if layer.get("anchor") not in ANCHORS:
+                layer["anchor"] = "center"
             layer["size"] = _num(layer.get("size"), 400, 4, 4000)
             numbering = layer.get("numbering") or {}
             layer["numbering"] = {

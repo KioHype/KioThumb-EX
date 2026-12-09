@@ -27,6 +27,7 @@ const TOPICS = {
     <ul>
       <li><b>Opacidade e mesclagem</b> (Multiplicar, Tela, Luz suave…) ficam na aba Camada.</li>
       <li><b>Contorno</b> e <b>sombra</b> ficam na aba Efeitos. Cada um tem cor, opacidade e mesclagem próprias.</li>
+      <li>O contorno tem <b>Cantos vivos</b> (esquinas de verdade, ótimo para números) ou <b>Arredondado</b>. A sombra copia só o número; com <b>Raio 0</b> ela fica dura, com todas as quinas.</li>
       <li><b>Cores</b>: exposição, brilho, contraste, saturação e nitidez, só daquela camada.</li>
       <li>Sem nenhuma camada selecionada, os ajustes valem para a <b>imagem inteira</b>.</li>
       <li>O <b>cadeado</b> evita mover o fundo sem querer.</li>
@@ -85,7 +86,8 @@ const TOPICS = {
       <li>Em <b>Camadas</b>, clique em <b>Número</b> e posicione.</li>
       <li>Na aba <b>Texto</b>, ajuste “Começa em” (ex.: 11 para continuar a série) e o formato 1, 01 ou 001.</li>
       <li>Embaixo, quantidade <b>10</b> e <b>Gerar</b>.</li>
-    </ol>` },
+    </ol>
+    <div class="tip">Quando o número ganha mais um algarismo (9 → 10), ele cresce a partir da <b>borda esquerda</b>, que não sai do lugar. Para fixar pela direita (ou pelo centro), use <b>Fixar pela borda</b> na aba Texto.</div>` },
   posicao: { group: "Avançado: situações", name: "Número alternando de lado", demo: "posicao", html: `
     <h2>Número ora na esquerda, ora na direita</h2>
     <ol>
@@ -93,6 +95,7 @@ const TOPICS = {
       <li>Com ele selecionado, abra <b>Posições</b> e clique em <b>Alternar de lado</b>.</li>
       <li>Gere 4: saem 1 (esquerda), 2 (direita), 3 (esquerda), 4 (direita).</li>
     </ol>
+    <div class="tip">Ao alternar de lado, a borda presa também troca: na esquerda o número cresce para a direita; na direita, para a esquerda (sempre para o meio da imagem).</div>
     <div class="tip">Quer três ou mais lugares? Use <b>Nova posição</b>, arraste as camadas e repita. O ciclo segue a ordem da lista.</div>` },
   logo: { group: "Avançado: situações", name: "Logo e número trocando", demo: "logo", html: `
     <h2>Logo e número trocando de lado</h2>

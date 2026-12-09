@@ -23,7 +23,7 @@ O programa usa o Microsoft Edge (ou o Chrome) que já vem no computador para des
 | **Posições** | As imagens alternam entre posições (número e logo na esquerda, depois na direita…). |
 | **Várias imagens** | Coloque várias fotos e todas recebem a mesma edição, cada uma com o seu número. |
 | **Camadas** | Imagem, logo, número, texto e degradê, com opacidade e modos de mesclagem (Multiplicar, Tela, Luz suave…). |
-| **Contorno e sombra** | Cor, espessura, raio, deslocamento, opacidade e mesclagem. A sombra segue só o número. |
+| **Contorno e sombra** | Cor, espessura, raio, deslocamento, opacidade e mesclagem. Contorno com **cantos vivos** (ou arredondado, à escolha); a sombra segue só o número e, com raio 0, fica dura e cheia de quinas. |
 | **Degradê** | Com quantas cores quiser, no texto ou como camada, com opacidade por cor. |
 | **Recorte por laço** | Clique ponto a ponto, exclua ou inverta a seleção. Formas prontas: círculo, coração e estrela. |
 | **Cores** | Exposição, brilho, contraste, saturação e nitidez, por camada ou na imagem final. |

@@ -104,7 +104,8 @@ const Preview = {
     const natural = S.meta && S.meta.layers[layer.id];
     if (!natural) return null;
     const l = this.originalMode() ? natural : effective(layer);
-    return { x: l.x, y: l.y, w: natural.w * l.sx, h: natural.h * l.sy, rot: l.rot, nw: natural.w, nh: natural.h };
+    const c = this.originalMode() ? l : centerOf(l, natural.w);      // o motor já devolve o centro
+    return { x: c.x, y: c.y, w: natural.w * l.sx, h: natural.h * l.sy, rot: l.rot, nw: natural.w, nh: natural.h };
   },
 
   world(box, lx, ly) {
@@ -229,14 +230,14 @@ const Preview = {
       }
       this.guides = [];
       if (!event.altKey) ({ x, y } = this.snap(box, x, y));
-      setPosition(d.layer, { x, y });
+      setCenter(d.layer, { x, y }, box.nw);
     } else if (d.type === "rotate") {
       const angle = (p) => Math.atan2(p.y - box.y, p.x - box.x) * 180 / Math.PI;
       let rot = box.rot + angle(point) - angle(d.start);
       rot = ((rot + 180) % 360 + 360) % 360 - 180;
       if (event.shiftKey) rot = Math.round(rot / 15) * 15;
       else if (Math.abs(rot - Math.round(rot / 90) * 90) < 2) rot = Math.round(rot / 90) * 90;
-      setPosition(d.layer, { rot: Math.round(rot * 10) / 10 });
+      setCenter(d.layer, { rot: Math.round(rot * 10) / 10 }, box.nw);
     } else {
       this.resize(d, point, event);
     }
@@ -260,7 +261,7 @@ const Preview = {
       h_ = box.h * f;
     }
     const center = fromCenter ? anchor : this.world({ x: anchor.x, y: anchor.y, rot: box.rot }, hx * w / 2, hy * h_ / 2);
-    setPosition(d.layer, { x: center.x, y: center.y, sx: w / box.nw, sy: h_ / box.nh });
+    setCenter(d.layer, { x: center.x, y: center.y, sx: w / box.nw, sy: h_ / box.nh }, box.nw);
   },
 
   snap(box, x, y) {

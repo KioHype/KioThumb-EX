@@ -223,8 +223,8 @@ function baseLayer(type, name) {
     id: uid(), type, name, visible: true, locked: false, flip: false,
     x: S.project.canvas.w / 2, y: H / 2, sx: 1, sy: 1, rot: 0, opacity: 100, blend: "normal",
     adjust: { exposure: 0, brightness: 0, contrast: 0, saturation: 0, sharpness: 0 },
-    stroke: { on: false, color: "#ffffff", width: Math.max(2, Math.round(H * .008)), position: "outside", opacity: 100, blend: "normal" },
-    shadow: { on: false, color: "#000000", blur: Math.round(H * .012), dx: Math.round(H * .012), dy: Math.round(H * .016), opacity: 70, blend: "normal", withStroke: false },
+    stroke: { on: false, color: "#ffffff", width: Math.max(2, Math.round(H * .008)), position: "outside", opacity: 100, blend: "normal", corners: "sharp" },
+    shadow: { on: false, color: "#000000", blur: Math.round(H * .006), dx: Math.round(H * .012), dy: Math.round(H * .016), opacity: 70, blend: "normal", withStroke: false },
     cuts: [], fill: "solid", gradient: presetGradient(1),
   };
 }
@@ -242,7 +242,7 @@ function snapToEdit() {
 }
 function backToMaster() { S.editVar = 0; showItem(0); }
 const variation = () => S.project.variations[variationIndex()];
-const POSITION_KEYS = ["x", "y", "sx", "sy", "rot", "visible"];
+const POSITION_KEYS = ["x", "y", "sx", "sy", "rot", "visible", "anchor"];
 
 /** Camada com a posição da variação que está sendo vista. */
 function effective(layer) {
@@ -260,6 +260,27 @@ function setPosition(layer, values) {
     variation().overrides[layer.id] = override;
   }
   Object.assign(override, values);
+}
+
+/**
+ * Texto preso por uma borda: x,y guardados = meio da borda esquerda (ou direita) do texto.
+ * Assim, quando o número cresce (9 -> 10) a borda presa não sai do lugar.
+ * Estas funções convertem entre esse ponto guardado e o CENTRO que se vê na tela.
+ */
+const anchorDir = (view) => (view.type === "text" ? ({ left: 1, right: -1 }[view.anchor] || 0) : 0);
+
+function centerOf(view, naturalW) {
+  const half = anchorDir(view) * naturalW * view.sx / 2, a = view.rot * Math.PI / 180;
+  return { x: view.x + half * Math.cos(a), y: view.y + half * Math.sin(a) };
+}
+
+/** Como setPosition, mas x,y recebidos são o CENTRO visível da caixa. */
+function setCenter(layer, values, naturalW) {
+  const view = effective(layer);
+  const c = centerOf(view, naturalW);
+  const next = { ...view, x: c.x, y: c.y, ...values };
+  const half = anchorDir(next) * naturalW * next.sx / 2, a = next.rot * Math.PI / 180;
+  setPosition(layer, { ...values, x: next.x - half * Math.cos(a), y: next.y - half * Math.sin(a) });
 }
 
 /** A base e todas as posições próprias de uma camada. */

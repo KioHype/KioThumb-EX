@@ -179,6 +179,94 @@ def dilate_alpha(alpha, radius):
     return np.maximum(grown, alpha)
 
 
+MITER_LIMIT = 4.0
+
+
+def _miter_grow(mask, radius):
+    """Engorda uma máscara binária (uint8 0/1) em `radius` px com quinas VIVAS.
+
+    O contorno é vetorizado e cada aresta vira um retângulo; em cada vértice
+    convexo entra uma cunha de esquina (miter). Se a esquina for aguda demais,
+    vira chanfro, como no traço de qualquer programa de desenho."""
+    contours, hierarchy = cv2.findContours(mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+    out = mask.copy()
+    tolerance = max(1.0, radius * 0.045)
+    if not contours:
+        return out
+    shift = 4
+    one = 1 << shift
+    reach = radius + 0.5                       # o contorno passa pelo centro dos pixels de borda
+
+    def fill(points):
+        pts = np.round(np.asarray(points, np.float64) * one).astype(np.int32)
+        cv2.fillConvexPoly(out, pts.reshape(-1, 1, 2), 1, lineType=cv2.LINE_8, shift=shift)
+
+    for i, contour in enumerate(contours):
+        if len(contour) < 3:
+            continue
+        poly = cv2.approxPolyDP(contour, tolerance, True).reshape(-1, 2).astype(np.float64)
+        n = len(poly)
+        if n < 3:
+            continue
+        x, y = poly[:, 0], poly[:, 1]
+        area = 0.5 * np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y)
+        if abs(area) < 1e-6:
+            continue
+        is_hole = hierarchy[0][i][3] != -1
+        sign = (1.0 if area > 0 else -1.0) * (-1.0 if is_hole else 1.0)
+        edges = np.roll(poly, -1, axis=0) - poly
+        length = np.hypot(edges[:, 0], edges[:, 1])
+        keep = length > 1e-9
+        if not np.all(keep):
+            poly, edges, length = poly[keep], edges[keep], length[keep]
+            n = len(poly)
+            if n < 3:
+                continue
+        direction = edges / length[:, None]
+        normal = np.stack([direction[:, 1], -direction[:, 0]], axis=1) * sign
+        nxt = np.roll(poly, -1, axis=0)
+        for k in range(n):                      # retângulo de cada aresta
+            nk = normal[k] * reach
+            fill([poly[k], nxt[k], nxt[k] + nk, poly[k] + nk])
+        for k in range(n):                      # cunha de cada vértice (entre a aresta k-1 e a k)
+            n0, n1 = normal[k - 1], normal[k]
+            if np.dot(direction[k], n0) >= -1e-9:
+                continue                        # vértice côncavo: os retângulos já se cruzam
+            v = poly[k]
+            denom = 1.0 + float(np.dot(n0, n1))
+            p0, p1 = v + n0 * reach, v + n1 * reach
+            if denom > 1e-9 and 2.0 / denom <= MITER_LIMIT ** 2:
+                fill([v, p0, v + (n0 + n1) * reach / denom, p1])
+            else:
+                fill([v, p0, p1])
+    return out
+
+
+def sharp_grow(alpha, radius, invert=False):
+    """Cobertura (0..1) da região a até `radius` px da silhueta, com quinas vivas.
+
+    invert=False: engorda a silhueta para fora. invert=True: faixa de dentro."""
+    if radius <= 0 or not np.any(alpha >= 0.5):
+        return np.zeros_like(alpha) if invert else alpha
+    h, w = alpha.shape
+    pixels = h * w
+    factor = 4 if pixels <= 1_500_000 else 3 if pixels <= 4_000_000 else 2 if pixels <= 14_000_000 else 1
+    work = alpha
+    if factor > 1:
+        work = cv2.resize(alpha, (w * factor, h * factor), interpolation=cv2.INTER_CUBIC)
+    work = cv2.GaussianBlur(work, (0, 0), 0.45 * factor)       # tira o serrilhado do contorno
+    mask = (work >= 0.5).astype(np.uint8)
+    if invert:
+        mask = 1 - cv2.copyMakeBorder(mask, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=0)
+    grown = _miter_grow(mask, radius * factor)
+    if invert:
+        grown = grown[2:-2, 2:-2]
+    grown = grown.astype(np.float32)
+    if factor > 1:
+        grown = cv2.resize(grown, (w, h), interpolation=cv2.INTER_AREA)
+    return grown
+
+
 def inner_ring(alpha, radius):
     if radius <= 0:
         return np.zeros_like(alpha)
@@ -214,12 +302,27 @@ def over(top, bottom):
     return top + bottom * (1 - top[..., 3:4])
 
 
+def anchored_center(layer, natural_w):
+    """Camada com x,y trocados pelo CENTRO real quando o texto está preso por uma borda.
+
+    Com âncora, x,y guardados = meio da borda esquerda (ou direita) do texto; assim,
+    quando o número cresce ("9" -> "10") a borda presa não se mexe."""
+    direction = {"left": 1.0, "right": -1.0}.get(layer.get("anchor"), 0.0)
+    if layer.get("type") != "text" or not direction:
+        return layer
+    half = natural_w * layer["sx"] / 2.0 * direction
+    angle = math.radians(layer["rot"])
+    return {**layer, "x": layer["x"] + half * math.cos(angle),
+            "y": layer["y"] + half * math.sin(angle)}
+
+
 # ---------------------------------------------------------------- renderer
 
 class Renderer:
     def __init__(self, assets):
         self.assets = assets
         self.lock = threading.RLock()
+        self._ink = {}
         self.sources = LRU(500 * 1024 * 1024)
         self.sprites = LRU(500 * 1024 * 1024)
 
@@ -230,9 +333,40 @@ class Renderer:
         spacing = font_size * 0.08
         probe = ImageDraw.Draw(Image.new("L", (1, 1)))
         text = layer["text"] if layer["text"].strip() else " "
-        box = probe.multiline_textbbox((0, 0), text, font=font, spacing=spacing,
-                                       align=layer["align"])
+        box = self._ink_box(font, text, spacing, layer["align"], font_size)
+        if "\n" not in text and text.strip().isdigit():
+            # Número de uma linha: altura fixa (a de qualquer algarismo), para o
+            # "1", o "0" e o "7" ficarem na mesma linha de base ao trocar de número.
+            digits = self._ink_box(font, "0123456789", spacing, "left", font_size)
+            box = (box[0], min(box[1], digits[1]), box[2], max(box[3], digits[3]))
         return font, text, spacing, box
+
+    def _ink_box(self, font, text, spacing, align, font_size):
+        """Caixa da TINTA do texto (sem o espaço de respiro do glifo), na origem do PIL.
+
+        É a caixa de verdade que o usuário vê; é nela que a borda esquerda/direita
+        do número fica presa."""
+        key = (getattr(font, "path", id(font)), font_size, text, round(spacing, 3), align)
+        cached = self._ink.get(key)
+        if cached is not None:
+            return cached
+        probe = ImageDraw.Draw(Image.new("L", (1, 1)))
+        rough = probe.multiline_textbbox((0, 0), text, font=font, spacing=spacing, align=align)
+        pad = 4
+        w, h = int(math.ceil(rough[2] - rough[0])) + 2 * pad, int(math.ceil(rough[3] - rough[1])) + 2 * pad
+        canvas = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(canvas).multiline_text((pad - rough[0], pad - rough[1]), text, font=font,
+                                              fill=255, spacing=spacing, align=align)
+        ink = canvas.point(lambda v: 255 if v > 0 else 0).getbbox()
+        if ink is None:
+            result = tuple(float(v) for v in rough)
+        else:
+            result = (rough[0] - pad + ink[0], rough[1] - pad + ink[1],
+                      rough[0] - pad + ink[2], rough[1] - pad + ink[3])
+        if len(self._ink) > 400:
+            self._ink.clear()
+        self._ink[key] = result
+        return result
 
     def natural_size(self, layer, batch_fit="cover"):
         """Tamanho da camada em pixels do projeto com escala 1 (já recortada)."""
@@ -393,7 +527,11 @@ class Renderer:
             stroke_op = stroke["opacity"] / 100.0
             smode = stroke["blend"]
             if stroke.get("position") == "inside":
-                ring = tinted(inner_ring(alpha, stroke_w), stroke["color"])
+                if stroke.get("corners", "sharp") == "round":
+                    inner = inner_ring(alpha, stroke_w)
+                else:
+                    inner = np.clip(sharp_grow(alpha, stroke_w, invert=True), 0, 1) * alpha
+                ring = tinted(inner, stroke["color"])
                 if mode == "normal" and smode == "normal":
                     merged = ring * stroke_op + content * (1 - ring[..., 3:4] * stroke_op)
                     merged[..., 3] = alpha
@@ -402,7 +540,10 @@ class Renderer:
                 else:
                     body.append((ring, roi[0], roi[1], smode, stroke_op * opacity))
             else:
-                silhouette = dilate_alpha(alpha, stroke_w)
+                if stroke.get("corners", "sharp") == "round":
+                    silhouette = dilate_alpha(alpha, stroke_w)
+                else:
+                    silhouette = np.maximum(alpha, sharp_grow(alpha, stroke_w))
                 if mode == "normal" and smode == "normal":
                     merged = over(content, tinted(silhouette, stroke["color"]) * stroke_op)
                     body = [(merged.astype(np.float32), roi[0], roi[1], mode, opacity)]
@@ -443,6 +584,7 @@ class Renderer:
                 if layer["type"] == "image" and not self.assets.has(layer.get("asset")):
                     continue
                 nat_w, nat_h = self.natural_size(layer, item["batch_fit"])
+                layer = anchored_center(layer, nat_w)
                 geometry[layer["id"]] = {
                     "w": nat_w, "h": nat_h, "x": layer["x"], "y": layer["y"],
                     "sx": layer["sx"], "sy": layer["sy"], "rot": layer["rot"],
